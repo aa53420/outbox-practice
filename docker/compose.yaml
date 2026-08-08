@@ -1,0 +1,68 @@
+name: outbox-infra
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: outbox_practice
+      POSTGRES_USER: outbox
+      POSTGRES_PASSWORD: outbox
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U outbox -d outbox_practice"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    environment:
+      KAFKA_NODE_ID: 1
+
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      # Kafka가 내부적으로 바인딩할 주소
+      #
+      # PLAINTEXT  : 클라이언트 접속용
+      # CONTROLLER : KRaft 컨트롤러 통신용
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+
+      # 외부 클라이언트에게 "나는 여기로 접속해" 라고 광고하는 주소
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+
+      # KRaft 컨트롤러 quorum 구성
+      #
+      # 형식:
+      # nodeId@host:port
+      #
+      # 현재:
+      # 1번 노드가 kafka:9093 에서 controller 역할 수행
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+
+      # listener 별 보안 프로토콜 매핑
+      #
+      # 현재는 둘 다 암호화 없는 PLAINTEXT 사용
+      #
+      # 운영환경에서는 SSL/SASL 등을 고려
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      # 존재하지 않는 토픽 접근 시 자동 생성 여부
+      #
+      # 개발환경에서는 편리
+      # 운영환경에서는 실수 방지를 위해 보통 false
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+      # Kafka 클러스터 고유 ID (KRaft 모드에서 필요)
+      #
+      # 최초 생성 후 유지되어야 함
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+    ports:
+      - "9092:9092"
+    volumes:
+      - ./kafka-data:/var/lib/kafka/data
